@@ -17,5 +17,6 @@ select
         when closed_at >= created_at
         then date_diff('minute', created_at, closed_at) / 60.0
     end                                         as resolution_hours,
+    source_updated_at,
     loaded_at
 from {{ ref('stg_nyc_311__requests') }}

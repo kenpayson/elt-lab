@@ -36,6 +36,9 @@ COLUMNS = [
     "complaint_type", "descriptor", "status", "resolution_description",
     "borough", "incident_zip", "latitude", "longitude",
 ]
+# Socrata system field: when NYC last changed this row. Lets dbt pick the truly
+# newest version of a request instead of the most recently *loaded* one.
+SOURCE_UPDATED = ":updated_at"
 
 
 def api_headers():
@@ -63,7 +66,7 @@ def extract(start: date, end: date, batch_dir: Path) -> int:
     offset, page, total = 0, 1, 0
     while True:
         params = {
-            "$select": ",".join(COLUMNS),
+            "$select": ",".join(COLUMNS + [SOURCE_UPDATED]),
             "$where": where_clause(start, end),
             "$order": "created_date, unique_key",  # stable order so paging is reliable
             "$limit": PAGE_SIZE,
@@ -118,6 +121,8 @@ def ensure_tables(con):
           _batch_id VARCHAR,
           _loaded_at TIMESTAMP
         )""")
+    # Added in lesson 5. Older rows keep NULL here; staging handles that.
+    con.execute("ALTER TABLE raw.nyc_311_requests ADD COLUMN IF NOT EXISTS source_updated_at VARCHAR")
     # One row per load attempt: our audit trail.
     con.execute("""
         CREATE TABLE IF NOT EXISTS raw.load_log (
@@ -144,12 +149,12 @@ def already_loaded(con, start: date, end: date) -> bool:
 
 def load(con, batch_dir: Path, batch_id: str, loaded_at: datetime) -> int:
     """Let the warehouse read the landed files directly -- classic ELT 'L'."""
-    col_types = "{" + ", ".join(f"'{c}': 'VARCHAR'" for c in COLUMNS) + "}"
+    col_types = "{" + ", ".join(f"'{c}': 'VARCHAR'" for c in COLUMNS + [SOURCE_UPDATED]) + "}"
     glob = str(batch_dir / "*" / "*.json").replace("'", "''")  # day=*/page_*.json
     col_list = ", ".join(COLUMNS)
     con.execute(f"""
-        INSERT INTO raw.nyc_311_requests
-        SELECT {col_list}, ? AS _batch_id, ? AS _loaded_at
+        INSERT INTO raw.nyc_311_requests ({col_list}, source_updated_at, _batch_id, _loaded_at)
+        SELECT {col_list}, "{SOURCE_UPDATED}", ?, ?
         FROM read_json('{glob}', format='array', columns={col_types})
     """, [batch_id, loaded_at])
     return con.execute(

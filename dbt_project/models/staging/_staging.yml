@@ -11,6 +11,7 @@ models:
       - name: borough
         tests:
           - accepted_values:
-              values: ['MANHATTAN', 'BROOKLYN', 'QUEENS', 'BRONX', 'STATEN ISLAND', 'UNSPECIFIED']
+              arguments:
+                values: ['MANHATTAN', 'BROOKLYN', 'QUEENS', 'BRONX', 'STATEN ISLAND', 'UNSPECIFIED']
               config:
-                severity: warn       # new values = warning, not a failed build
+                severity: warn

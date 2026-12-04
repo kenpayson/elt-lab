@@ -1,3 +1,14 @@
+{{
+    config(
+        materialized = 'incremental',   
+        unique_key = 'request_id',             
+        incremental_strategy = 'delete+insert'  
+    )
+}}
+ {# the grain is one row per request#}
+ {# replace changed rows, add new ones #}
+
+
 -- FACT: one row per request, with business-friendly measures.
 select
     request_id,
@@ -20,3 +31,8 @@ select
     source_updated_at,
     loaded_at
 from {{ ref('stg_nyc_311__requests') }}
+
+{% if is_incremental() %}
+-- Only on incremental runs: rows loaded after the newest row already in this table.
+where loaded_at > (select max(loaded_at) from {{ this }})
+{% endif %}

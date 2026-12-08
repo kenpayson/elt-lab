@@ -18,7 +18,8 @@ DuckDB main_marts.*  (fct_requests, dim_agency, agg_daily_borough)
         ▼
 Tableau dashboards
 
-run_pipeline.sh runs every step in order and stops at the first failure.
+Airflow DAG (daily, 7 AM ET): extract_load → dbt_source_freshness → dbt_build → export_for_tableau
+run_pipeline.sh runs the same steps by hand.
 ```
 
 ## Tech stack
@@ -28,7 +29,7 @@ run_pipeline.sh runs every step in order and stops at the first failure.
 | Extract & load | Python (`requests`, `duckdb`) |
 | Warehouse | DuckDB |
 | Transformation & testing | dbt (`dbt-duckdb`) |
-| Orchestration | `run_pipeline.sh` (bash, `set -euo pipefail`) |
+| Orchestration | Apache Airflow 3 (`airflow/elt_lab_pipeline.py`); `run_pipeline.sh` for manual runs |
 | Visualization | Tableau |
 | Environment | Ubuntu on WSL |
 | AI assistance | Claude Code (with every change reviewed by me) |
@@ -40,6 +41,8 @@ elt-lab/
 ├── extract_load.py          # extract from the 311 API, load raw into DuckDB
 ├── export_for_tableau.py    # export marts to CSV for Tableau
 ├── run_pipeline.sh          # orchestrates extract → dbt build → export
+├── airflow/
+│   └── elt_lab_pipeline.py  # Airflow DAG: one task per pipeline step
 ├── requirements.txt
 └── dbt_project/
     ├── dbt_project.yml
@@ -83,6 +86,18 @@ dbt tests run as part of `dbt build`. If a test fails, everything downstream is 
 - **Singular tests:** no negative resolution times; the latest successful load's logged row count matches the rows actually in raw.
 - **Source freshness:** warns after 24 hours, errors after 72.
 - **Load-time reconciliation:** source vs. extracted vs. loaded counts, checked per day in `extract_load.py`.
+
+### Orchestration (Airflow)
+
+`airflow/elt_lab_pipeline.py` runs the pipeline as four tasks: `extract_load` → `dbt_source_freshness` → `dbt_build` → `export_for_tableau`. If a task fails, nothing downstream runs, so Tableau keeps the last good data.
+
+- **Daily at 7 AM ET**, after NYC's overnight data refresh, when the API was serving inconsistent copies.
+- **`max_active_runs=1`:** DuckDB allows one writer, so runs never overlap.
+- **`catchup=False`:** missed days aren't back-filled automatically.
+- **1 retry after 5 minutes.** Re-running is safe because the extract skips windows already loaded successfully.
+- Airflow runs in its own virtual environment. Each task activates the project's `.venv` before running.
+
+To run locally: copy the DAG into `~/airflow/dags/`, start `airflow standalone`, and trigger `elt_lab_pipeline` at http://localhost:8080.
 
 ## How to run
 

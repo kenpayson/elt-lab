@@ -12,3 +12,4 @@ profiles.yml
 exports/
 cyd/pulse_history.json
 cyd/dumps/
+hyperd.log

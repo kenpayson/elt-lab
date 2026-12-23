@@ -28,6 +28,11 @@ Config (environment variables or a .env file next to this script)
                         (leave both blank to use each metric's own time settings)
     HISTORY_MIN_HOURS   add a sparkline point at least this often even if the value
                         is unchanged; default 6 (use 24 for data that refreshes daily)
+    SEED_DUCKDB         optional path to elt-lab's warehouse.duckdb (e.g. ../warehouse.duckdb).
+                        When set, sparklines show the last SEED_WEEKS complete weeks
+                        computed from DuckDB for metrics named in SEED_SQL below.
+                        The big number and change still come from Pulse.
+    SEED_WEEKS          default 12
 """
 import argparse
 import json
@@ -120,6 +125,53 @@ class History:
 
     def values(self, metric_id):
         return [p[1] for p in self.data.get(metric_id, [])]
+
+
+# ------------------------------------------------------------- DuckDB seed ---
+# Weekly sparkline series for the NYC 311 metrics, computed from elt-lab's mart.
+# Keyed by the Pulse definition name (lower case). Each expression must match
+# that definition's measure and definition filter.
+SEED_SQL = {
+    "311 requests":         "count(*)",
+    "closed requests":      "count(*) FILTER (WHERE is_closed)",
+    "avg resolution hours": "round(avg(resolution_hours), 2)",
+    "heat/hot water":       "count(*) FILTER (WHERE complaint_type = 'HEAT/HOT WATER')",
+    "noise complaints":     "count(*) FILTER (WHERE complaint_type ILIKE '%noise%')",
+}
+
+# Pulse weeks run Sunday-Saturday. date_trunc('week') gives Monday, so shift a day.
+SUNDAY = "CAST(date_trunc('week', {d} + INTERVAL 1 DAY) - INTERVAL 1 DAY AS DATE)"
+
+
+class Seeder:
+    """Reads weekly values from DuckDB, read-only. If the pipeline is writing at
+    that moment (file locked), it keeps the last good series."""
+
+    def __init__(self, db_path, weeks):
+        self.db_path = str((HERE / db_path).resolve()) if not Path(db_path).is_absolute() else db_path
+        self.weeks = weeks
+        self.cache = {}
+
+    def series(self, names):
+        wanted = {n: SEED_SQL[n.lower()] for n in names if n.lower() in SEED_SQL}
+        if not wanted:
+            return {}
+        try:
+            import duckdb
+            con = duckdb.connect(self.db_path, read_only=True)
+            try:
+                for name, expr in wanted.items():
+                    rows = con.execute(f"""
+                        SELECT {SUNDAY.format(d='created_date')} AS wk, {expr} AS v
+                        FROM main_marts.fct_requests
+                        WHERE {SUNDAY.format(d='created_date')} < {SUNDAY.format(d='current_date')}
+                        GROUP BY wk ORDER BY wk DESC LIMIT {int(self.weeks)}""").fetchall()
+                    self.cache[name] = [float(v) for _, v in reversed(rows) if v is not None]
+            finally:
+                con.close()
+        except Exception as exc:  # locked, missing file, etc.: keep last good series
+            print(f"  seed skipped: {str(exc)[:100]}")
+        return {n: self.cache[n] for n in wanted if n in self.cache}
 
 
 # ----------------------------------------------------------------- Tableau ---
@@ -315,6 +367,7 @@ def poll_loop(args):
                       cfg("TIME_ZONE", "America/New_York"))
         ids = [i.strip() for i in cfg("PULSE_METRIC_IDS", required=True).split(",") if i.strip()]
         history = History(HISTORY_FILE, float(cfg("HISTORY_MIN_HOURS", "6")))
+        seeder = Seeder(cfg("SEED_DUCKDB"), int(cfg("SEED_WEEKS", "12"))) if cfg("SEED_DUCKDB") else None
 
     while True:
         errors, metrics = [], []
@@ -334,6 +387,11 @@ def poll_loop(args):
                     metrics.append(row)
                 except Exception as exc:            # keep serving the others
                     errors.append(f"{mid[:8]}: {exc}"[:80])
+        if not args.mock and seeder and metrics:
+            seeded = seeder.series([m["name"] for m in metrics])
+            for m in metrics:
+                if len(seeded.get(m["name"], [])) >= 2:
+                    m["history"] = seeded[m["name"]]
         with LOCK:
             if metrics or not STATE["metrics"]:
                 STATE["metrics"] = metrics

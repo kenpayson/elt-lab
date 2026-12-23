@@ -33,7 +33,7 @@ select
     try_cast(closed_date  as timestamp)                 as closed_at,
     upper(trim(agency))                                 as agency_code,
     trim(agency_name)                                   as agency_name,
-    trim(complaint_type)                                as complaint_type,
+    upper(trim(complaint_type))                         as complaint_type,  -- NYC mixes case (e.g. HEAT/HOT WATER vs Heat/Hot Water)
     trim(descriptor)                                    as descriptor,
     trim(status)                                        as status,
     resolution_description,

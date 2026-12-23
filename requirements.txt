@@ -58,3 +58,7 @@ typing-inspection==0.4.5
 typing_extensions==4.16.0
 urllib3==2.8.0
 zipp==4.1.2
+tableauhyperapi
+tableauserverclient
+tableauhyperapi
+tableauserverclient

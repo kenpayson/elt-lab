@@ -10,3 +10,5 @@ logs/
 .env
 profiles.yml
 exports/
+cyd/pulse_history.json
+cyd/dumps/

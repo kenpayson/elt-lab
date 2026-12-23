@@ -12,7 +12,9 @@
 -- FACT: one row per request, with business-friendly measures.
 select
     request_id,
-    created_at,
+     request_id,
+    1                                           as request_count,
+       created_at,
     cast(created_at as date)                    as created_date,
     closed_at,
     agency_code,

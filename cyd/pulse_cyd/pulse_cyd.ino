@@ -21,9 +21,11 @@
 #include <XPT2046_Touchscreen.h>
 
 // ------------------------------------------------------------ settings ---
-const char* WIFI_SSID   = "YOUR_WIFI";
-const char* WIFI_PASS   = "YOUR_PASSWORD";
-const char* RELAY_URL   = "http://192.168.1.50:8765/metrics";   // your PC's LAN IP
+// Wi-Fi and relay URL live in Documents\Arduino\libraries\secrets\secrets.h
+#include <secrets.h>
+const char* WIFI_SSID   = WIFI_SSID_SECRET;
+const char* WIFI_PASS   = WIFI_PASS_SECRET;
+const char* RELAY_URL   = RELAY_URL_SECRET;
 const uint32_t REFRESH_MS = 5UL * 60UL * 1000UL;   // ask the relay every 5 min
 const uint32_t ROTATE_MS  = 20UL * 1000UL;         // auto-advance; 0 = off
 
@@ -91,6 +93,7 @@ void connectWiFi() {
   uint32_t start = millis();
   while (WiFi.status() != WL_CONNECTED && millis() - start < 20000) delay(250);
   if (WiFi.status() != WL_CONNECTED) centerMessage("WiFi failed", "Check SSID/password");
+  Serial.printf("WiFi status: %d\n", WiFi.status());
 }
 
 // --------------------------------------------------------------- fetch ---
@@ -225,6 +228,7 @@ void setup() {
 
   tft.init();
   tft.setRotation(1);          // landscape, USB on the right
+  tft.invertDisplay(true);     // this CYD panel inverts colours
   centerMessage("Pulse Display", "Starting...");
 
   connectWiFi();

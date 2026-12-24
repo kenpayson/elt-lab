@@ -137,6 +137,7 @@ SEED_SQL = {
     "avg resolution hours": "round(avg(resolution_hours), 2)",
     "heat/hot water":       "count(*) FILTER (WHERE complaint_type = 'HEAT/HOT WATER')",
     "noise complaints":     "count(*) FILTER (WHERE complaint_type ILIKE '%noise%')",
+    "water leak":          "count(*) FILTER (WHERE complaint_type = 'WATER LEAK')",
 }
 
 # Pulse weeks run Sunday-Saturday. date_trunc('week') gives Monday, so shift a day.

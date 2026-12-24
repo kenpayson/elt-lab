@@ -21,6 +21,7 @@ Airflow runs in its OWN virtual environment. elt-lab keeps its own .venv
 """
 
 from datetime import datetime, timedelta
+import pendulum
 
 from airflow.sdk import dag
 from airflow.providers.standard.operators.bash import BashOperator
@@ -46,7 +47,7 @@ default_args = {
     dag_id="elt_lab_pipeline",
     description="NYC 311 -> DuckDB -> dbt -> Tableau Cloud (Pulse) + CSV",
     schedule="0 7 * * *",            # every day 7:00 AM (after NYC's nightly refresh)
-    start_date=datetime(2026, 11, 1),
+    start_date=pendulum.datetime(2026, 11, 1, tz="America/New_York"),
     catchup=False,                   # don't back-run every missed day since Nov 1
     max_active_runs=1,               # DuckDB allows one writer: never overlap runs
     default_args=default_args,
